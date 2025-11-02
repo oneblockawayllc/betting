@@ -71,3 +71,24 @@ async def test_tier2_uses_real_lineup_continuity():
     assert tier2["lineup_continuity"] != 0  # Should have some score
 
     await pipeline.close()
+
+
+@pytest.mark.asyncio
+async def test_process_game_includes_market_signals():
+    """Test that predictions include Tier 3 market intelligence"""
+    pipeline = DailyPredictionPipeline()
+
+    game_data = {
+        "game_id": "0022400123",
+        "home_team": "BOS",
+        "away_team": "LAL",
+        "game_date": datetime(2025, 10, 31, 19, 0)
+    }
+
+    prediction = await pipeline.process_game(game_data)
+
+    assert prediction is not None
+    assert "best_available_line" in prediction  # Line shopping result
+    assert "sharp_signal" in prediction  # Market movement signal
+
+    await pipeline.close()

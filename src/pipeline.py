@@ -9,10 +9,11 @@ from src.data.player_stats import PlayerStatsFetcher
 from src.data.lineup_tracker import LineupTracker
 from src.scoring.tier1_fatigue import Tier1FatigueScorer
 from src.scoring.tier2_injuries import Tier2InjuryScorer, PlayerImpact, Position
+from src.scoring.tier3_market import Tier3MarketScorer
 from src.ensemble import EnsembleCombiner
 from src.recommendations import RecommendationEngine, BetType
 from src.database import SessionLocal
-from src.models import Game, Prediction, FactorScore
+from src.models import Game, Prediction, FactorScore, LineMovement
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ class DailyPredictionPipeline:
         self.lineup_tracker = LineupTracker()
         self.tier1_scorer = Tier1FatigueScorer()
         self.tier2_scorer = Tier2InjuryScorer()
+        self.tier3_scorer = Tier3MarketScorer()
         self.ensemble = EnsembleCombiner()
         self.recommender = RecommendationEngine()
 
@@ -131,13 +133,17 @@ class DailyPredictionPipeline:
                 logger.warning(f"No Vegas lines for {game_id}, skipping")
                 return None
 
+            # NEW: Calculate Tier 3 market signals
+            market_signals = await self.calculate_tier3_market(game_id, vegas_lines, db)
+
             # 4. Combine with ensemble
             home_baseline_prob = self.vegas_fetcher.american_to_probability(
                 vegas_lines["home_moneyline"]
             )
 
-            home_factor_total = home_tier1["total"] + home_tier2["total"]
-            away_factor_total = away_tier1["total"] + away_tier2["total"]
+            # ADD TIER 3 TO FACTOR TOTALS
+            home_factor_total = home_tier1["total"] + home_tier2["total"] + market_signals["home_market_score"]
+            away_factor_total = away_tier1["total"] + away_tier2["total"] + market_signals["away_market_score"]
 
             adjustments = self.ensemble.convert_factors_to_adjustment(
                 home_factor_total, away_factor_total
@@ -180,7 +186,9 @@ class DailyPredictionPipeline:
                 "bet_type": BetType.MONEYLINE.value,
                 "probability": home_final_prob,
                 "ev": home_ev,
-                "confidence": home_final_prob * 100
+                "confidence": home_final_prob * 100,
+                "best_available_line": market_signals["best_line"],
+                "sharp_signal": market_signals["sharp_signal"]
             }
 
         finally:
@@ -263,6 +271,82 @@ class DailyPredictionPipeline:
         )
 
         return scores
+
+    async def calculate_tier3_market(
+        self,
+        game_id: str,
+        current_vegas_lines: Dict,
+        db
+    ) -> Dict:
+        """
+        Calculate Tier 3 market intelligence factors
+
+        Returns:
+        {
+            "home_market_score": float,
+            "away_market_score": float,
+            "best_line": Dict,
+            "sharp_signal": str
+        }
+        """
+        # Fetch historical line movements from database
+        movements = db.query(LineMovement).filter(
+            LineMovement.game_id == game_id
+        ).order_by(LineMovement.timestamp).all()
+
+        # If no historical data, create opening snapshot
+        if not movements or len(movements) == 0:
+            # Store current as "opening" line
+            opening_snapshot = LineMovement(
+                game_id=game_id,
+                timestamp=datetime.utcnow(),
+                snapshot_type="open",
+                sportsbook="consensus",
+                home_moneyline=current_vegas_lines.get("home_moneyline"),
+                away_moneyline=current_vegas_lines.get("away_moneyline"),
+                spread=current_vegas_lines.get("spread"),
+                total=current_vegas_lines.get("total")
+            )
+            db.add(opening_snapshot)
+            db.flush()
+
+            # Not enough data for movement analysis yet
+            return {
+                "home_market_score": 0.0,
+                "away_market_score": 0.0,
+                "best_line": current_vegas_lines,
+                "sharp_signal": None
+            }
+
+        # Convert SQLAlchemy models to dicts for scorer
+        movements_list = [
+            {
+                "timestamp": m.timestamp,
+                "home_moneyline": m.home_moneyline,
+                "away_moneyline": m.away_moneyline
+            }
+            for m in movements
+        ]
+
+        # Fetch best line across all sportsbooks
+        best_line_info = await self.vegas_fetcher.fetch_best_line(
+            game_id, "home ML"  # Simplified for MVP
+        )
+
+        best_line = best_line_info if best_line_info else current_vegas_lines
+
+        # Score market signals
+        market_scores = self.tier3_scorer.score_market_signals(
+            movements_list,
+            current_vegas_lines.get("home_moneyline")
+        )
+
+        return {
+            "home_market_score": market_scores["home_market_score"],
+            "away_market_score": market_scores["away_market_score"],
+            "best_line": best_line,
+            "sharp_signal": market_scores["sharp_signal"]
+        }
 
     def save_game(self, db, game_data: Dict, vegas_lines: Dict) -> Game:
         """Save or update game record"""
