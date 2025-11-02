@@ -5,6 +5,7 @@ import logging
 from src.data.nba_schedule import NBAScheduleFetcher
 from src.data.injury_reports import InjuryReportFetcher
 from src.data.vegas_lines import VegasLinesFetcher
+from src.data.player_stats import PlayerStatsFetcher
 from src.scoring.tier1_fatigue import Tier1FatigueScorer
 from src.scoring.tier2_injuries import Tier2InjuryScorer, PlayerImpact, Position
 from src.ensemble import EnsembleCombiner
@@ -35,6 +36,7 @@ class DailyPredictionPipeline:
         self.schedule_fetcher = NBAScheduleFetcher()
         self.injury_fetcher = InjuryReportFetcher()
         self.vegas_fetcher = VegasLinesFetcher()
+        self.player_stats_fetcher = PlayerStatsFetcher()
         self.tier1_scorer = Tier1FatigueScorer()
         self.tier2_scorer = Tier2InjuryScorer()
         self.ensemble = EnsembleCombiner()
@@ -222,22 +224,35 @@ class DailyPredictionPipeline:
         # Fetch injury report
         injuries_raw = await self.injury_fetcher.fetch_team_injuries(team)
 
-        # Convert to scoring format
-        # TODO: Add player impact detection (would need roster data)
-        injuries_processed = [
-            {
-                "status": inj["status"],
-                "player_impact": PlayerImpact.STARTER,  # Default assumption
-                "position": Position.SMALL_FORWARD,  # Default
-                "injury_type": inj["injury_type"]
-            }
-            for inj in injuries_raw
-        ]
+        # Convert to scoring format with REAL player data
+        injuries_processed = []
+        for inj in injuries_raw:
+            # Fetch actual player stats
+            player_info = await self.player_stats_fetcher.get_player_info(
+                team, inj.get("player_name", "Unknown")
+            )
+
+            if player_info:
+                injuries_processed.append({
+                    "status": inj["status"],
+                    "player_impact": player_info["player_impact"],
+                    "position": player_info["position"],
+                    "injury_type": inj.get("injury_type", "general")
+                })
+            else:
+                # Fallback if player not found
+                logger.warning(f"Player not found: {inj.get('player_name')}, using defaults")
+                injuries_processed.append({
+                    "status": inj["status"],
+                    "player_impact": PlayerImpact.ROTATION,
+                    "position": Position.SMALL_FORWARD,
+                    "injury_type": inj.get("injury_type", "general")
+                })
 
         # Calculate scores
         scores = self.tier2_scorer.calculate_total_tier2_score(
             team_injuries=injuries_processed,
-            lineup_continuity={"starters_unchanged": 5, "games_with_lineup": 10}
+            lineup_continuity={"starters_unchanged": 4, "games_with_lineup": 8}  # Still placeholder for now
         )
 
         return scores
@@ -326,3 +341,4 @@ class DailyPredictionPipeline:
         await self.schedule_fetcher.close()
         await self.injury_fetcher.close()
         await self.vegas_fetcher.close()
+        await self.player_stats_fetcher.close()
