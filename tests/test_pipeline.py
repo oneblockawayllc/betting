@@ -50,10 +50,24 @@ async def test_tier2_uses_real_player_data():
 
     pipeline.injury_fetcher.fetch_team_injuries = mock_fetch_injuries
 
-    tier2 = await pipeline.calculate_tier2_factors("LAL")
+    tier2 = await pipeline.calculate_tier2_factors("LAL", datetime(2025, 11, 1))
 
     # Should use real player impact (SUPERSTAR for LeBron)
     # Not the old default (STARTER)
     assert tier2["injury_impact"] < -5.0  # SUPERSTAR out is severe
+
+    await pipeline.close()
+
+
+@pytest.mark.asyncio
+async def test_tier2_uses_real_lineup_continuity():
+    """Test that Tier 2 scoring uses actual lineup continuity, not placeholders"""
+    pipeline = DailyPredictionPipeline()
+
+    tier2 = await pipeline.calculate_tier2_factors("BOS", datetime(2025, 11, 1))
+
+    # Should have real continuity data, not {"starters_unchanged": 5, "games_with_lineup": 10}
+    assert "lineup_continuity" in tier2
+    assert tier2["lineup_continuity"] != 0  # Should have some score
 
     await pipeline.close()

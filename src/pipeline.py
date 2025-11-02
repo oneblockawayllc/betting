@@ -6,6 +6,7 @@ from src.data.nba_schedule import NBAScheduleFetcher
 from src.data.injury_reports import InjuryReportFetcher
 from src.data.vegas_lines import VegasLinesFetcher
 from src.data.player_stats import PlayerStatsFetcher
+from src.data.lineup_tracker import LineupTracker
 from src.scoring.tier1_fatigue import Tier1FatigueScorer
 from src.scoring.tier2_injuries import Tier2InjuryScorer, PlayerImpact, Position
 from src.ensemble import EnsembleCombiner
@@ -37,6 +38,7 @@ class DailyPredictionPipeline:
         self.injury_fetcher = InjuryReportFetcher()
         self.vegas_fetcher = VegasLinesFetcher()
         self.player_stats_fetcher = PlayerStatsFetcher()
+        self.lineup_tracker = LineupTracker()
         self.tier1_scorer = Tier1FatigueScorer()
         self.tier2_scorer = Tier2InjuryScorer()
         self.ensemble = EnsembleCombiner()
@@ -119,8 +121,8 @@ class DailyPredictionPipeline:
             )
 
             # 2. Calculate Tier 2 factors
-            home_tier2 = await self.calculate_tier2_factors(home_team)
-            away_tier2 = await self.calculate_tier2_factors(away_team)
+            home_tier2 = await self.calculate_tier2_factors(home_team, game_date)
+            away_tier2 = await self.calculate_tier2_factors(away_team, game_date)
 
             # 3. Fetch Vegas lines
             vegas_lines = await self.vegas_fetcher.fetch_game_lines(game_id)
@@ -218,7 +220,7 @@ class DailyPredictionPipeline:
 
         return scores
 
-    async def calculate_tier2_factors(self, team: str) -> Dict:
+    async def calculate_tier2_factors(self, team: str, game_date: datetime) -> Dict:
         """Calculate all Tier 2 factors for a team"""
 
         # Fetch injury report
@@ -249,10 +251,15 @@ class DailyPredictionPipeline:
                     "injury_type": inj.get("injury_type", "general")
                 })
 
+        # Fetch REAL lineup continuity
+        lineup_continuity = await self.lineup_tracker.calculate_lineup_continuity(
+            team, game_date
+        )
+
         # Calculate scores
         scores = self.tier2_scorer.calculate_total_tier2_score(
             team_injuries=injuries_processed,
-            lineup_continuity={"starters_unchanged": 4, "games_with_lineup": 8}  # Still placeholder for now
+            lineup_continuity=lineup_continuity  # NOW USING REAL DATA
         )
 
         return scores
@@ -342,3 +349,4 @@ class DailyPredictionPipeline:
         await self.injury_fetcher.close()
         await self.vegas_fetcher.close()
         await self.player_stats_fetcher.close()
+        await self.lineup_tracker.close()
