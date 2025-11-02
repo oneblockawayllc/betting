@@ -26,6 +26,7 @@ class Game(Base):
     # Relationships
     predictions = relationship("Prediction", back_populates="game")
     factor_scores = relationship("FactorScore", back_populates="game")
+    line_movements = relationship("LineMovement", back_populates="game")
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -104,7 +105,7 @@ class LineMovement(Base):
     __tablename__ = "line_movements"
 
     id = Column(Integer, primary_key=True, index=True)
-    game_id = Column(String, index=True)  # Links to games.game_id
+    game_id = Column(Integer, ForeignKey("games.id"), index=True)
     timestamp = Column(DateTime, index=True)
     snapshot_type = Column(String)  # "open", "12hr_before", "2hr_before", "30min_before", "close"
 
@@ -120,5 +121,8 @@ class LineMovement(Base):
     # Movement metrics (calculated)
     movement_since_open = Column(Float, nullable=True)  # Points moved
     movement_velocity = Column(Float, nullable=True)    # Points per hour
+
+    # Relationships
+    game = relationship("Game", back_populates="line_movements")
 
     created_at = Column(DateTime, default=datetime.utcnow)
