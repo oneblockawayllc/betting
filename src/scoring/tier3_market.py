@@ -132,6 +132,17 @@ class Tier3MarketScorer:
         opening = movements[0]["home_moneyline"]
         current = movements[-1]["home_moneyline"]
 
+        # Validate data before processing
+        if opening is None or current is None:
+            logger.warning("Missing moneyline data in movements")
+            return {
+                "home_market_score": 0.0,
+                "away_market_score": 0.0,
+                "sharp_signal": None,
+                "movement_velocity": 0.0,
+                "best_line_ev_boost": 0.0
+            }
+
         # Calculate time elapsed
         time_diff = movements[-1]["timestamp"] - movements[0]["timestamp"]
         hours_elapsed = time_diff.total_seconds() / 3600
@@ -156,7 +167,7 @@ class Tier3MarketScorer:
                 away_score += signal_strength
 
         # Fast movement adds confidence
-        if velocity > 2.0:
+        if velocity > 2.0 and reverse["sharp_side"] is not None:
             # Add up to 1 point for very fast movement
             velocity_bonus = min(velocity / 5.0, 1.0)
             if reverse["sharp_side"] == "home":
