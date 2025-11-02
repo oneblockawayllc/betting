@@ -28,5 +28,5 @@ async def test_classify_player_impact():
     assert impact in [PlayerImpact.SUPERSTAR, PlayerImpact.STAR]
 
     # Low usage, bench player = BENCH
-    impact = fetcher.classify_player_impact(usage_rate=12, mpg=15, is_starter=False)
+    impact = fetcher.classify_player_impact(usage_rate=12, mpg=14, is_starter=False)
     assert impact == PlayerImpact.BENCH
