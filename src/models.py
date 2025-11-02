@@ -93,3 +93,32 @@ class FactorScore(Base):
     game = relationship("Game", back_populates="factor_scores")
 
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class LineMovement(Base):
+    """
+    Stores odds snapshots at different times for line movement tracking
+
+    Used to detect reverse line movement and sharp money signals
+    """
+    __tablename__ = "line_movements"
+
+    id = Column(Integer, primary_key=True, index=True)
+    game_id = Column(String, index=True)  # Links to games.game_id
+    timestamp = Column(DateTime, index=True)
+    snapshot_type = Column(String)  # "open", "12hr_before", "2hr_before", "30min_before", "close"
+
+    # Multi-sportsbook tracking
+    sportsbook = Column(String)
+
+    # Odds at this snapshot
+    home_moneyline = Column(Integer, nullable=True)
+    away_moneyline = Column(Integer, nullable=True)
+    spread = Column(Float, nullable=True)
+    total = Column(Float, nullable=True)
+
+    # Movement metrics (calculated)
+    movement_since_open = Column(Float, nullable=True)  # Points moved
+    movement_velocity = Column(Float, nullable=True)    # Points per hour
+
+    created_at = Column(DateTime, default=datetime.utcnow)
