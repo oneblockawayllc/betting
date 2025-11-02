@@ -1,5 +1,5 @@
 from typing import List, Dict, Optional
-from datetime import datetime, timedelta
+from datetime import datetime
 import aiohttp
 import logging
 
