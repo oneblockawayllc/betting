@@ -126,3 +126,44 @@ class LineMovement(Base):
     game = relationship("Game", back_populates="line_movements")
 
     created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class Betslip(Base):
+    """
+    User's actual placed bets for tracking and performance analysis
+
+    Stores virtual betslips that mirror real sportsbook bets
+    """
+    __tablename__ = "betslips"
+
+    id = Column(Integer, primary_key=True, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+    # Betslip metadata
+    slip_type = Column(String, nullable=False)  # "straight" or "parlay"
+    status = Column(String, default="pending", index=True)  # "pending", "won", "lost", "push"
+
+    # Wager info
+    wager_amount = Column(Float, nullable=True)  # User's stake
+    expected_odds = Column(Integer, nullable=True)  # Expected American odds
+    expected_payout = Column(Float, nullable=True)  # Calculated from odds
+
+    # Actual results (entered next day)
+    actual_to_win = Column(Float, nullable=True)  # User enters this after placing
+    actual_payout = Column(Float, nullable=True)  # Actual winnings (if won)
+
+    # Legs stored as JSON array
+    # Each leg: {game_id, bet_type, pick, line, odds, etc.}
+    legs = Column(Text, nullable=False)
+
+    # Screenshot/proof
+    screenshot_path = Column(String, nullable=True)
+
+    # Result tracking
+    result_entered_at = Column(DateTime, nullable=True)
+    settled_at = Column(DateTime, nullable=True)
+    notes = Column(Text, nullable=True)
+
+    # Performance metrics (calculated)
+    roi = Column(Float, nullable=True)  # Return on investment
+    profit_loss = Column(Float, nullable=True)  # Net profit/loss

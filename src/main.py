@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 import logging
 
 from src.api.routes import router
+from src.api.parlay_routes import router as parlay_router
 from src.database import init_db
 
 # Configure logging
@@ -28,6 +29,7 @@ app.add_middleware(
 
 # Include API routes
 app.include_router(router, prefix="/api")
+app.include_router(parlay_router, prefix="/api")
 
 
 @app.on_event("startup")
