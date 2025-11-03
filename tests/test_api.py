@@ -24,3 +24,16 @@ def test_get_todays_recommendations():
     data = response.json()
     assert "best_straight_bet" in data
     assert "parlays" in data
+
+
+def test_recommendations_include_market_intel():
+    """Test that recommendations include market intelligence"""
+    response = client.get("/api/recommendations/today")
+    assert response.status_code == 200
+
+    data = response.json()
+
+    if data["best_straight_bet"]:
+        bet = data["best_straight_bet"]
+        assert "best_available_line" in bet
+        assert "sharp_signal" in bet

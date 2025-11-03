@@ -50,7 +50,9 @@ async def get_todays_recommendations(
                 "recommended_pick": pred.recommended_pick,
                 "ev": pred.expected_value,
                 "confidence": pred.confidence,
-                "probability": pred.final_probability
+                "probability": pred.final_probability,
+                "best_available_line": game.home_moneyline,  # Simplified - stored in game
+                "sharp_signal": None  # TODO: Store in prediction model
             })
 
     # Generate recommendations
