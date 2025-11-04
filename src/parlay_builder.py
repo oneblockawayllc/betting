@@ -276,6 +276,23 @@ class ParlayBuilder:
         Returns:
             Dict with base_3_leg, add_4th_leg, add_5th_leg, etc.
         """
+        # Input validation
+        if not all_legs:
+            raise ValueError("all_legs cannot be empty")
+        if len(all_legs) < 3:
+            raise ValueError("Need at least 3 legs to build parlay")
+        if max_legs < 3:
+            raise ValueError("max_legs must be at least 3")
+
+        # Validate required fields in each leg
+        required_fields = ["game_id", "odds", "confidence"]
+        for i, leg in enumerate(all_legs):
+            missing = [field for field in required_fields if field not in leg]
+            if missing:
+                raise ValueError(
+                    f"Leg {i} missing required fields: {missing}"
+                )
+
         diversity = DiversityScorer()
         result = {}
 
@@ -372,6 +389,32 @@ class ParlayBuilder:
         return prob
 
     def _calculate_parlay_ev(self, legs: List[Dict]) -> float:
-        """Calculate combined expected value"""
-        # Simplified: average EV for MVP
-        return sum(leg.get("ev", 0) for leg in legs) / len(legs)
+        """
+        Calculate combined expected value using true parlay formula
+
+        EV = (win_probability * payout) - 1
+        where win_probability = product of all leg probabilities
+        and payout = combined decimal odds
+        """
+        if not legs:
+            return 0.0
+
+        # Calculate combined win probability
+        win_prob = 1.0
+        for leg in legs:
+            confidence = leg.get("confidence", 50)
+            win_prob *= confidence / 100
+
+        # Calculate combined payout (decimal odds)
+        decimal_product = 1.0
+        for leg in legs:
+            american_odds = leg["odds"]
+            if american_odds < 0:
+                decimal = 1 + (100 / abs(american_odds))
+            else:
+                decimal = 1 + (american_odds / 100)
+            decimal_product *= decimal
+
+        # True parlay EV formula
+        ev = (win_prob * decimal_product) - 1
+        return ev

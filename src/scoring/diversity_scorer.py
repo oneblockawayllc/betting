@@ -85,6 +85,12 @@ class DiversityScorer:
 
     def _has_team_overlap(self, bet1: Dict, bet2: Dict) -> bool:
         """Check if two bets share any teams"""
+        # Skip check if team data not available
+        if "home_team" not in bet1 or "away_team" not in bet1:
+            return False
+        if "home_team" not in bet2 or "away_team" not in bet2:
+            return False
+
         bet1_teams = {bet1["home_team"], bet1["away_team"]}
         bet2_teams = {bet2["home_team"], bet2["away_team"]}
 
@@ -146,9 +152,36 @@ class DiversityScorer:
         if len(unique_game_ids) < len(game_ids):
             return 0.0
 
-        # Otherwise, return 1.0 (simplified for MVP)
-        # In future, could add team overlap, time clustering, etc.
-        return 1.0
+        # Calculate overall diversity score using existing methods
+        total_penalty = 0.0
+        comparison_count = 0
+
+        # Compare each pair of legs
+        for i in range(len(legs)):
+            for j in range(i + 1, len(legs)):
+                comparison_count += 1
+
+                # Check team overlap
+                if self._has_team_overlap(legs[i], legs[j]):
+                    total_penalty += self.same_team_penalty
+
+                # Check time clustering
+                if self._is_time_clustered(legs[i], legs[j]):
+                    total_penalty += self.time_cluster_penalty
+
+                # Check conference overlap
+                if self._is_same_conference(legs[i], legs[j]):
+                    total_penalty += self.conference_penalty
+
+        # Calculate average penalty per comparison
+        if comparison_count > 0:
+            avg_penalty = total_penalty / comparison_count
+            # Convert penalty to score (higher penalty = lower score)
+            score = max(0.0, 1.0 - avg_penalty)
+        else:
+            score = 1.0
+
+        return score
 
     def generate_diversity_reasoning(
         self,
