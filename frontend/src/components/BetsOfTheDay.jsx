@@ -16,18 +16,18 @@ function BetsOfTheDay() {
   const fetchRecommendations = async () => {
     try {
       setLoading(true);
-      const data = await getRecommendations(5); // Get top 5 for display
+      const response = await fetch('http://localhost:8000/api/recommendations/best-today');
+      const data = await response.json();
 
-      // Extract straight bets from predictions
-      // For now, show all predictions as straight bet options
-      setStraightBets(data.best_straight_bet ? [data.best_straight_bet] : []);
+      // Set top straight bets (ranked by confidence)
+      setStraightBets(data.top_straight_bets || []);
 
       // Initialize with empty parlay
       setParlayLegs([]);
 
       setLoading(false);
     } catch (error) {
-      console.error('Error fetching recommendations:', error);
+      console.error('Error fetching best bets:', error);
       setLoading(false);
     }
   };
@@ -103,23 +103,35 @@ function BetsOfTheDay() {
 
       {/* Top Straight Bets */}
       <div className="card">
-        <h3 className="text-xl font-semibold text-white mb-4">Top Straight Bets</h3>
+        <h3 className="text-xl font-semibold text-white mb-4">Top 3 Straight Bets Today</h3>
 
         {straightBets.length === 0 ? (
           <p className="text-gray-400">No qualified bets today</p>
         ) : (
           <div className="space-y-3">
-            {straightBets.map((bet, index) => (
-              <div key={index} className="bg-gray-700 rounded-lg p-4 flex justify-between items-center">
-                <div>
-                  <div className="text-white font-semibold">{bet.recommended_pick}</div>
-                  <div className="text-sm text-gray-400 mt-1">
-                    EV: {(bet.ev * 100).toFixed(1)}% | Confidence: {bet.confidence.toFixed(1)}%
+            {straightBets.map((bet) => (
+              <div key={bet.rank} className="bg-gray-700 rounded-lg p-4">
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <div className="flex items-center gap-3">
+                      <span className="text-3xl font-bold text-blue-400">#{bet.rank}</span>
+                      <div>
+                        <div className="text-white font-semibold text-lg">{bet.pick}</div>
+                        <div className="text-gray-400 text-sm">{bet.game}</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-lg font-bold text-white">
+                      {bet.odds > 0 ? '+' : ''}{bet.odds}
+                    </div>
+                    <div className="text-sm text-gray-400">{bet.confidence}% confidence</div>
+                    <div className="text-sm text-green-400">+{bet.ev}% EV</div>
                   </div>
                 </div>
                 <button
                   onClick={() => handleAddLeg(bet)}
-                  className="btn-primary text-sm"
+                  className="btn-primary text-sm w-full"
                 >
                   Add to Parlay
                 </button>
