@@ -123,3 +123,85 @@ async def get_game_predictions(
             for pred in predictions
         ]
     }
+
+
+@router.get("/recommendations/best-today")
+async def get_best_today(db: Session = Depends(get_db)):
+    """
+    Get best betting recommendations for today
+
+    Returns:
+        - top_straight_bets: Top 3 bets ranked by confidence (positive EV only)
+        - parlay_builder: Incremental parlay structure (3-leg base + additions)
+    """
+    from src.parlay_builder import ParlayBuilder
+
+    today = datetime.now().date()
+
+    # Get today's games with predictions
+    games = db.query(Game).filter(
+        Game.game_date >= today,
+        Game.game_date < datetime(today.year, today.month, today.day, 23, 59)
+    ).all()
+
+    if not games:
+        return {
+            "date": str(today),
+            "games_analyzed": 0,
+            "top_straight_bets": [],
+            "parlay_builder": {}
+        }
+
+    # Gather all predictions
+    all_predictions = []
+    for game in games:
+        preds = db.query(Prediction).filter(Prediction.game_id == game.id).all()
+
+        for pred in preds:
+            all_predictions.append({
+                "pick": pred.recommended_pick,
+                "game": f"{game.away_team} @ {game.home_team}",
+                "game_id": game.game_id,
+                "confidence": pred.confidence,
+                "ev": pred.expected_value,
+                "probability": pred.final_probability,
+                "odds": game.home_moneyline if "home" in pred.recommended_pick.lower() else game.away_moneyline,
+                "bet_type": pred.bet_type
+            })
+
+    # Rank top 3 straight bets
+    engine = RecommendationEngine()
+    top_straight = engine.get_top_n_straight_bets(all_predictions, n=3)
+
+    # Format for response
+    formatted_straight = []
+    for rank, bet in enumerate(top_straight, 1):
+        formatted_straight.append({
+            "rank": rank,
+            "pick": bet["pick"],
+            "game": bet["game"],
+            "confidence": bet["confidence"],
+            "ev": round(bet["ev"] * 100, 2),  # Convert to percentage
+            "odds": bet["odds"]
+        })
+
+    # Build incremental parlays if enough bets
+    parlay_builder = {}
+    if len(all_predictions) >= 3:
+        builder = ParlayBuilder()
+
+        # Filter to positive EV
+        viable_legs = [p for p in all_predictions if p["ev"] > 0]
+
+        if len(viable_legs) >= 3:
+            parlay_builder = builder.build_incremental_parlay(
+                viable_legs,
+                max_legs=min(5, len(viable_legs))
+            )
+
+    return {
+        "date": str(today),
+        "games_analyzed": len(games),
+        "top_straight_bets": formatted_straight,
+        "parlay_builder": parlay_builder
+    }
