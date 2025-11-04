@@ -254,3 +254,124 @@ class ComboAwareParlayBuilder:
             return int((decimal - 1) * 100)
         else:
             return int(-100 / (decimal - 1))
+
+
+class ParlayBuilder:
+    """
+    Builds incremental parlays starting with a 3-leg base
+    """
+
+    def build_incremental_parlay(
+        self,
+        all_legs: List[Dict],
+        max_legs: int = 5
+    ) -> Dict:
+        """
+        Build incremental parlay structure: base 3-leg + sequential additions
+
+        Args:
+            all_legs: All available legs (sorted by preference)
+            max_legs: Maximum parlay size to build (default 5)
+
+        Returns:
+            Dict with base_3_leg, add_4th_leg, add_5th_leg, etc.
+        """
+        diversity = DiversityScorer()
+        result = {}
+
+        # Build base 3-leg parlay (use top 3 by confidence/EV)
+        base_3 = all_legs[:3]
+        result["base_3_leg"] = self._format_parlay(base_3)
+
+        # Track used legs
+        used_legs = base_3.copy()
+        remaining = [leg for leg in all_legs if leg not in used_legs]
+
+        # Incrementally add legs up to max_legs
+        for leg_count in range(4, max_legs + 1):
+            if not remaining:
+                break
+
+            # Find best addition (highest EV * diversity score)
+            best_leg = None
+            best_score = -999
+
+            for candidate in remaining:
+                test_combo = used_legs + [candidate]
+
+                # Check diversity (prevent same game, etc.)
+                div_score = diversity.score_combination(test_combo)
+                if div_score < 0.5:  # Too correlated, skip
+                    continue
+
+                # Score by combined EV * diversity
+                combined_ev = self._calculate_parlay_ev(test_combo)
+                score = combined_ev * div_score
+
+                if score > best_score:
+                    best_score = score
+                    best_leg = candidate
+
+            if not best_leg:
+                break  # No viable addition found
+
+            # Add to result
+            used_legs.append(best_leg)
+            result[f"add_{leg_count}th_leg"] = {
+                "recommended_leg": best_leg,
+                f"new_{leg_count}_leg_parlay": self._format_parlay(used_legs)
+            }
+
+            # Remove from remaining
+            remaining = [leg for leg in remaining if leg != best_leg]
+
+        return result
+
+    def _format_parlay(self, legs: List[Dict]) -> Dict:
+        """Format parlay with combined odds, probability, EV"""
+        combined_odds = self._calculate_parlay_odds(legs)
+        combined_prob = self._calculate_parlay_probability(legs)
+        combined_ev = self._calculate_parlay_ev(legs)
+
+        # Make a copy to avoid mutation issues
+        legs_copy = legs.copy()
+
+        return {
+            "legs": legs_copy,
+            "all_legs": legs_copy,  # For compatibility
+            "combined_odds": combined_odds,
+            "combined_probability": combined_prob,
+            "combined_ev": combined_ev
+        }
+
+    def _calculate_parlay_odds(self, legs: List[Dict]) -> str:
+        """Calculate American odds for parlay"""
+        # Convert all to decimal, multiply, convert back
+        decimal_product = 1.0
+        for leg in legs:
+            american_odds = leg["odds"]
+            if american_odds < 0:
+                decimal = 1 + (100 / abs(american_odds))
+            else:
+                decimal = 1 + (american_odds / 100)
+            decimal_product *= decimal
+
+        # Convert back to American
+        if decimal_product >= 2.0:
+            american = int((decimal_product - 1) * 100)
+            return f"+{american}"
+        else:
+            american = int(-100 / (decimal_product - 1))
+            return str(american)
+
+    def _calculate_parlay_probability(self, legs: List[Dict]) -> float:
+        """Calculate combined win probability"""
+        prob = 1.0
+        for leg in legs:
+            prob *= leg.get("confidence", 50) / 100
+        return prob
+
+    def _calculate_parlay_ev(self, legs: List[Dict]) -> float:
+        """Calculate combined expected value"""
+        # Simplified: average EV for MVP
+        return sum(leg.get("ev", 0) for leg in legs) / len(legs)

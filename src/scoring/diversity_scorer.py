@@ -127,6 +127,29 @@ class DiversityScorer:
 
         return bet1["conference"] == bet2["conference"]
 
+    def score_combination(self, legs: List[Dict]) -> float:
+        """
+        Score a complete combination of legs for diversity
+
+        Returns: float (0.0 to 1.0)
+        - 1.0 = perfect diversity (no duplicate games)
+        - 0.0 = same game appears multiple times
+        """
+        if not legs:
+            return 1.0
+
+        # Check for duplicate game_ids (most critical)
+        game_ids = [leg.get("game_id") for leg in legs]
+        unique_game_ids = set(game_ids)
+
+        # If duplicates exist, return 0
+        if len(unique_game_ids) < len(game_ids):
+            return 0.0
+
+        # Otherwise, return 1.0 (simplified for MVP)
+        # In future, could add team overlap, time clustering, etc.
+        return 1.0
+
     def generate_diversity_reasoning(
         self,
         candidate_bet: Dict,
