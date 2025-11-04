@@ -23,6 +23,9 @@ dist/
 .idea/
 *.swp
 
+# Git worktrees
+.worktrees/
+
 # Testing
 .coverage
 htmlcov/
