@@ -52,6 +52,37 @@ class RecommendationEngine:
 
         return qualified[0]
 
+    def get_top_n_straight_bets(
+        self,
+        predictions: List[Dict],
+        n: int = 3
+    ) -> List[Dict]:
+        """
+        Get top N straight bets ranked by confidence with positive EV
+
+        Args:
+            predictions: List of prediction dicts with confidence, ev, pick
+            n: Number of top bets to return (default 3)
+
+        Returns:
+            List of top N predictions sorted by confidence DESC
+        """
+        # Filter to positive EV only
+        positive_ev_bets = [
+            pred for pred in predictions
+            if pred.get("ev", 0) > 0
+        ]
+
+        # Sort by confidence descending
+        sorted_bets = sorted(
+            positive_ev_bets,
+            key=lambda p: p.get("confidence", 0),
+            reverse=True
+        )
+
+        # Return top N
+        return sorted_bets[:n]
+
     def build_parlay(
         self,
         available_bets: List[Dict],
