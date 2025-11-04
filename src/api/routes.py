@@ -158,6 +158,22 @@ async def get_best_today(db: Session = Depends(get_db)):
         preds = db.query(Prediction).filter(Prediction.game_id == game.id).all()
 
         for pred in preds:
+            # Determine which team is in the pick
+            pick_team = None
+            for team in [game.home_team, game.away_team]:
+                if team in pred.recommended_pick:
+                    pick_team = team
+                    break
+
+            # Assign correct odds
+            if pick_team == game.home_team:
+                odds = game.home_moneyline
+            elif pick_team == game.away_team:
+                odds = game.away_moneyline
+            else:
+                # Fallback for unclear picks
+                odds = game.home_moneyline
+
             all_predictions.append({
                 "pick": pred.recommended_pick,
                 "game": f"{game.away_team} @ {game.home_team}",
@@ -165,7 +181,7 @@ async def get_best_today(db: Session = Depends(get_db)):
                 "confidence": pred.confidence,
                 "ev": pred.expected_value,
                 "probability": pred.final_probability,
-                "odds": game.home_moneyline if "home" in pred.recommended_pick.lower() else game.away_moneyline,
+                "odds": odds,
                 "bet_type": pred.bet_type
             })
 
